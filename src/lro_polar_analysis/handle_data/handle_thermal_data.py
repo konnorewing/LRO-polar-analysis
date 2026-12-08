@@ -2,7 +2,10 @@ import numpy as np
 import pandas as pd
 from pyproj import CRS, Transformer
 import plotly.express as px
-from roi import roi
+from scipy.interpolate import griddata
+
+from src.lro_polar_analysis.roi import roi
+
 
 def load_diviner(file_path):
     """Load in diviner data."""
@@ -72,13 +75,38 @@ def select_roi(data):
 
 
 def save_diviner_roi(diviner):
+
+    moon_south_pole = CRS.from_proj4(
+        "+proj=stere "
+        "+lat_0=-90 "
+        "+lat_ts=-90 "
+        "+lon_0=0 "
+        "+R=1737400 "
+        "+x_0=0 "
+        "+y_0=0 "
+        "+units=m "
+        "+no_defs"
+    )
+
     np.savez_compressed(
-        "../../results/roi_annual_temperature.npz",
+        "../../../results/max_temperature.npz",
+
         X=diviner["X"].to_numpy(),
         Y=diviner["Y"].to_numpy(),
+
         latitude=diviner["TRI_CLAT"].to_numpy(),
         longitude=diviner["TRI_CLON"].to_numpy(),
-        temperature=diviner["TEMP_AVG"].to_numpy(),
+
+        temp_max=diviner["TEMP_MAX"].to_numpy(),
+        temp_avg=diviner["TEMP_AVG"].to_numpy(),
+
+        crs_wkt=moon_south_pole.to_wkt(),
+        roi_bounds=np.array([
+            roi["xmin"],
+            roi["ymin"],
+            roi["xmax"],
+            roi["ymax"]
+        ])
     )
 
 
@@ -89,13 +117,13 @@ def plot_entire_data(diviner: pd.DataFrame):
         y="Y_km",
         color="TEMP_AVG",
         color_continuous_scale="Inferno",
-        title="Diviner South Pole Annual Temperature",
+        title="Diviner South Pole Maximum Temperature",
         labels={
             "X_km": "X [km]",
             "Y_km": "Y [km]",
-            "TEMP_AVG": "Temperature [K]",
+            "TEMP_MAX": "Temperature [K]",
         },
-        hover_data=["X_km", "Y_km", "TEMP_AVG"],
+        hover_data=["X_km", "Y_km", "TEMP_MAX"],
     )
 
     fig.update_traces(marker=dict(size=2))
@@ -109,27 +137,39 @@ def plot_entire_data(diviner: pd.DataFrame):
         )
     )
 
-    #fig.show()
-    fig.write_html("../../results/south_pole_annual_temperature.html")
+    fig.show()
+    fig.write_html("../../../results/south_pole_max_temperature.html")
 
 
-def plot_roi_data(diviner: pd.DataFrame):
-    fig = px.scatter(
-        diviner,
-        x="X_km",
-        y="Y_km",
-        color="TEMP_AVG",
+def plot_roi_data(diviner: pd.DataFrame, grid_res: int = 300):
+    """Plot diviner temperature data. Interpolate to better visualize"""
+    # Save off x, y, z values
+    x = diviner["X_km"].to_numpy()
+    y = diviner["Y_km"].to_numpy()
+    z = diviner["TEMP_MAX"].to_numpy()
+
+    # Define new grid
+    xi = np.linspace(x.min(), x.max(), grid_res)
+    yi = np.linspace(y.min(), y.max(), grid_res)
+    grid_x, grid_y = np.meshgrid(xi, yi)
+
+    # Interpolate data to new grid
+    grid_z = griddata((x, y), z, (grid_x, grid_y), method="linear")
+
+    # Visualize interpolated data
+    fig = px.imshow(
+        grid_z,
+        x=xi,
+        y=yi,
+        origin="lower",
         color_continuous_scale="Inferno",
-        title="Diviner ROI Annual Temperature",
+        title="Diviner ROI Maximum Temperature",
         labels={
-            "X_km": "X [km]",
-            "Y_km": "Y [km]",
-            "TEMP_AVG": "Temperature [K]",
-        },
-        hover_data=["X_km", "Y_km", "TEMP_AVG"],
+            "x": "X [km]",
+            "y": "Y [km]",
+            "color": "Temperature [K]",
+        }
     )
-
-    fig.update_traces(marker=dict(size=2))
 
     fig.update_layout(
         width=900,
@@ -140,8 +180,8 @@ def plot_roi_data(diviner: pd.DataFrame):
         )
     )
 
-    #fig.show()
-    fig.write_html("../../results/roi_annual_temperature.html")
+    fig.show()
+    fig.write_html("../../../results/roi_max_temperature.html")
 
 
 def main():
@@ -156,7 +196,7 @@ def main():
     6. Visualize ROI
     """
     # specify filepath
-    file_path = "../../data/dlre_prp_south.tab.txt"
+    file_path = "../../../data/dlre_prp_south.tab.txt"
 
     # Load dataset
     diviner = load_diviner(file_path)
@@ -166,7 +206,7 @@ def main():
 
     # Clean data
     diviner = diviner.dropna(
-        subset=["X_km", "Y_km", "TEMP_AVG"]
+        subset=["X", "Y", "X_km", "Y_km", "TEMP_AVG", "TEMP_MAX"]
     )
 
     # Down select data to ROI

@@ -4,7 +4,7 @@ from rasterio.enums import Resampling
 import numpy as np
 import plotly.graph_objs as go
 
-from roi import roi
+from src.lro_polar_analysis.roi import roi
 
 
 def open_files(img_paths):
@@ -17,7 +17,7 @@ def open_files(img_paths):
 
 
 def create_img_mosaic(sources, target_res=100.0):
-
+    """Create image mosaic."""
     mosaic, transform = merge(
         sources,
         bounds=(
@@ -47,7 +47,7 @@ def save_lroc(mosaic, metadata):
     """Save downselected LROC mosaic raster."""
 
     with rasterio.open(
-        "../../results/surface_brightness.TIF",
+            "../../../results/surface_brightness.TIF",
         "w",
         **metadata
     ) as dst:
@@ -72,12 +72,16 @@ def plot_lroc(mosaic, metadata):
         transform.f + (np.arange(height) + 0.5) * transform.e
     ) / 1000
 
+    vmin, max = np.nanpercentile(image, (2, 98))
+
     fig = go.Figure(
         data=go.Heatmap(
             x=x,
             y=y,
             z=image,
             colorscale="Gray",
+            zmin=vmin,
+            zmax=max,
             colorbar=dict(title="Surface Brightness"),
         )
     )
@@ -95,10 +99,11 @@ def plot_lroc(mosaic, metadata):
     )
 
     fig.show()
+    fig.write_html("../../../results/surface_brightness.html")
 
 
 def main():
-    """Handle LROC data.
+    """Handle Brightness data.
 
     Steps:
     1. Open the 4 LROC files
@@ -107,10 +112,10 @@ def main():
     4. Visualize mosaic
     """
     # specify file path
-    img_path_1 = "../../data/NAC_POLE_SOUTH_CM_AVG_P892S2250.IMG"
-    img_path_2 = "../../data/NAC_POLE_SOUTH_CM_AVG_P892S0450.IMG"
-    img_path_3 = "../../data/NAC_POLE_SOUTH_CM_AVG_P892S1350.IMG"
-    img_path_4 = "../../data/NAC_POLE_SOUTH_CM_AVG_P892S3150.IMG"
+    img_path_1 = "../../../data/NAC_POLE_SOUTH_CM_MAX_P892S0450.IMG"
+    img_path_2 = "../../../data/NAC_POLE_SOUTH_CM_MAX_P892S1350.IMG"
+    img_path_3 = "../../../data/NAC_POLE_SOUTH_CM_MAX_P892S2250.IMG"
+    img_path_4 = "../../../data/NAC_POLE_SOUTH_CM_MAX_P892S3150.IMG"
 
     img_paths = [img_path_1, img_path_2, img_path_3, img_path_4]
 
